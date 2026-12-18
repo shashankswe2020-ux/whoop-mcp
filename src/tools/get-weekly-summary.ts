@@ -9,6 +9,7 @@
  * endpoints fail; throws only if ALL 4 endpoints fail.
  */
 
+import { asleepHours, hasSleepDurations, isScoredMainSleep, HOUR_MS } from "./analytics-utils.js";
 import type { WhoopClient } from "../api/client.js";
 import { fetchAllPages } from "../api/pagination.js";
 import {
@@ -46,6 +47,8 @@ export interface WeeklySummary {
   };
   sleep: {
     average_duration_hours: number;
+    average_time_in_bed_hours: number;
+    sleeps_counted: number;
     average_performance_pct: number;
     average_efficiency_pct: number;
   };
@@ -135,13 +138,6 @@ async function safeFetch<T>(
   }
 }
 
-/** Compute sleep duration in hours from start/end timestamps */
-function sleepDurationHours(sleep: Sleep): number {
-  const startMs = new Date(sleep.start).getTime();
-  const endMs = new Date(sleep.end).getTime();
-  return (endMs - startMs) / (1000 * 60 * 60);
-}
-
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
@@ -207,10 +203,12 @@ export async function getWeeklySummary(
   };
 
   // --- Sleep aggregation (exclude naps) ---
-  const scoredSleeps = (sleepResult.records ?? []).filter(
-    (s) => s.score_state === "SCORED" && s.score && !s.nap
+  const scoredSleeps = (sleepResult.records ?? []).filter(isScoredMainSleep);
+  const timedSleeps = scoredSleeps.filter(hasSleepDurations);
+  const sleepDurations = timedSleeps.map(asleepHours);
+  const timeInBed = timedSleeps.map(
+    (s) => s.score!.stage_summary.total_in_bed_time_milli / HOUR_MS
   );
-  const sleepDurations = scoredSleeps.map(sleepDurationHours);
   const sleepPerformances = scoredSleeps
     .map((s) => s.score!.sleep_performance_percentage)
     .filter((v): v is number => v != null);
@@ -220,6 +218,8 @@ export async function getWeeklySummary(
 
   const sleep = {
     average_duration_hours: sleepDurations.length > 0 ? mean(sleepDurations) : 0,
+    average_time_in_bed_hours: timeInBed.length > 0 ? mean(timeInBed) : 0,
+    sleeps_counted: timedSleeps.length,
     average_performance_pct: sleepPerformances.length > 0 ? mean(sleepPerformances) : 0,
     average_efficiency_pct: sleepEfficiencies.length > 0 ? mean(sleepEfficiencies) : 0,
   };

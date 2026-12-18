@@ -463,7 +463,7 @@ export function createWhoopServer(client: WhoopClient, options?: CreateServerOpt
     "get_weekly_summary",
     {
       description:
-        "Get a summarized health report for a given week — average recovery, HRV, RHR, sleep duration and quality, workout count and strain, plus recovery trend direction.",
+        "Get a summarized health report for a given week — average recovery, HRV, RHR, hours asleep, time in bed, sleep quality, workout count, strain and recovery trend. Sleep duration excludes wake time and naps.",
       inputSchema: z.object({
         week_start: z
           .string()
@@ -484,7 +484,7 @@ export function createWhoopServer(client: WhoopClient, options?: CreateServerOpt
     "compare_periods",
     {
       description:
-        "Compare health metrics between two time periods — shows improvement or regression in recovery, sleep, and strain.",
+        "Compare health metrics between two time periods — shows improvement or regression in recovery, hours asleep, and strain.",
       inputSchema: z.object({
         period_a_start: isoDateString.describe("ISO 8601 start of the first period."),
         period_a_end: isoDateString.describe("ISO 8601 end of the first period."),
@@ -512,7 +512,9 @@ export function createWhoopServer(client: WhoopClient, options?: CreateServerOpt
       inputSchema: z.object({
         metric: z
           .enum(["recovery", "hrv", "rhr", "sleep_duration", "sleep_performance", "strain"])
-          .describe("The health metric to analyze."),
+          .describe(
+            "The health metric to analyze. sleep_duration measures hours asleep, excluding naps."
+          ),
         days: z
           .number()
           .int()
@@ -549,7 +551,7 @@ export function createWhoopServer(client: WhoopClient, options?: CreateServerOpt
     "get_calendar",
     {
       description:
-        "Get a day-by-day grid of recovery, sleep, and strain for a date range. Perfect for weekly/monthly overviews.",
+        "Get a day-by-day grid of recovery, hours asleep, and strain for a date range. Perfect for weekly/monthly overviews.",
       inputSchema: z.object({
         days: z
           .number()

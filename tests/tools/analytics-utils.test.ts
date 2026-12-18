@@ -1,8 +1,33 @@
 import { describe, it, expect, vi } from "vitest";
 import { z } from "zod";
 import { percentile, circularStats } from "../../src/tools/stats-utils.js";
-import { localDay, loadAnalyticsSource } from "../../src/tools/analytics-utils.js";
+import {
+  hasSleepDurations,
+  localDay,
+  loadAnalyticsSource,
+} from "../../src/tools/analytics-utils.js";
 import type { WhoopClient } from "../../src/api/client.js";
+import { sleepFixture } from "../helpers/analytics-fixtures.js";
+
+describe("hasSleepDurations", () => {
+  it("accepts zero for an individual stage", () => {
+    const sleep = sleepFixture(0);
+    sleep.score!.stage_summary.total_rem_sleep_time_milli = 0;
+    expect(hasSleepDurations(sleep)).toBe(true);
+  });
+
+  it.each([NaN, -1, Infinity])("rejects invalid stage durations (%s)", (value) => {
+    const sleep = sleepFixture(0);
+    sleep.score!.stage_summary.total_light_sleep_time_milli = value;
+    expect(hasSleepDurations(sleep)).toBe(false);
+  });
+
+  it("rejects a missing stage", () => {
+    const sleep = sleepFixture(0);
+    Reflect.deleteProperty(sleep.score!.stage_summary, "total_slow_wave_sleep_time_milli");
+    expect(hasSleepDurations(sleep)).toBe(false);
+  });
+});
 
 describe("analytics primitives", () => {
   it("interpolates percentiles without mutating values", () => {

@@ -8,6 +8,7 @@
  * Each maps to the correct WHOOP endpoint and field extraction.
  */
 
+import { asleepHours, hasSleepDurations, isScoredMainSleep } from "./analytics-utils.js";
 import type { WhoopClient } from "../api/client.js";
 import { fetchAllPages } from "../api/pagination.js";
 import { ENDPOINT_RECOVERY, ENDPOINT_SLEEP, ENDPOINT_CYCLE } from "../api/endpoints.js";
@@ -99,13 +100,6 @@ function r2ToConfidence(r2: number): TrendConfidence {
   return "low";
 }
 
-/** Compute sleep duration in hours */
-function sleepDurationHours(sleep: Sleep): number {
-  const startMs = new Date(sleep.start).getTime();
-  const endMs = new Date(sleep.end).getTime();
-  return (endMs - startMs) / (1000 * 60 * 60);
-}
-
 // ---------------------------------------------------------------------------
 // Metric extractors
 // ---------------------------------------------------------------------------
@@ -139,9 +133,9 @@ const METRIC_CONFIGS: Record<TrendMetric, MetricConfig> = {
     endpoint: ENDPOINT_SLEEP,
     extract: (records: unknown[]) => {
       const typed = records as Sleep[];
-      const scored = typed.filter((s) => s.score_state === "SCORED" && s.score && !s.nap);
+      const scored = typed.filter(isScoredMainSleep).filter(hasSleepDurations);
       return {
-        values: scored.map(sleepDurationHours),
+        values: scored.map(asleepHours),
         dates: scored.map((s) => s.end),
       };
     },

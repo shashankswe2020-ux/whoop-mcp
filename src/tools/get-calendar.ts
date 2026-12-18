@@ -6,6 +6,7 @@
  * and resolves natural language date inputs.
  */
 
+import { asleepHours, hasSleepDurations, isScoredMainSleep, DAY_MS } from "./analytics-utils.js";
 import type { WhoopClient } from "../api/client.js";
 import type { Recovery, Sleep, Cycle } from "../api/types.js";
 import { ENDPOINT_RECOVERY, ENDPOINT_SLEEP, ENDPOINT_CYCLE } from "../api/endpoints.js";
@@ -47,7 +48,6 @@ export interface CalendarParams {
 // ---------------------------------------------------------------------------
 
 const DEFAULT_DAYS = 7;
-const MILLI_PER_HOUR = 1000 * 60 * 60;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -58,10 +58,6 @@ function formatDateUTC(date: Date): string {
   const m = String(date.getUTCMonth() + 1).padStart(2, "0");
   const d = String(date.getUTCDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
-}
-
-function milliToHours(ms: number): number {
-  return Math.round((ms / MILLI_PER_HOUR) * 10) / 10;
 }
 
 function recoveryZone(score: number): "green" | "yellow" | "red" {
@@ -140,8 +136,7 @@ export async function getCalendar(
     };
   }
 
-  const gridLength =
-    Math.round((gridEnd.getTime() - gridStart.getTime()) / (24 * MILLI_PER_HOUR)) + 1;
+  const gridLength = Math.round((gridEnd.getTime() - gridStart.getTime()) / DAY_MS) + 1;
 
   const startISO = new Date(
     Date.UTC(gridStart.getUTCFullYear(), gridStart.getUTCMonth(), gridStart.getUTCDate())
@@ -185,9 +180,10 @@ export async function getCalendar(
   // Index sleep by wake-up date (end timestamp), exclude naps
   const sleepByDate = new Map<string, Sleep>();
   for (const s of sleepResult.records) {
-    if (s.nap) continue;
+    if (!isScoredMainSleep(s)) continue;
     const date = dateFromTimestamp(s.end);
-    if (!sleepByDate.has(date)) {
+    const current = sleepByDate.get(date);
+    if (!current || (!hasSleepDurations(current) && hasSleepDurations(s))) {
       sleepByDate.set(date, s);
     }
   }
@@ -202,6 +198,7 @@ export async function getCalendar(
   // Build day grid. Without `start`: most-recent-first (descending from gridEnd).
   // With `start`: ascending from gridStart.
   const days: CalendarDay[] = [];
+  const sleepHours: number[] = [];
   for (let i = 0; i < gridLength; i++) {
     const anchor = ascending ? gridStart : gridEnd;
     const offset = ascending ? i : -i;
@@ -215,14 +212,15 @@ export async function getCalendar(
     const cycle = cycleByDate.get(dateStr);
 
     const recoveryScore = recovery?.score?.recovery_score ?? null;
+    // Round only after averaging the full durations.
+    const hours = sleep && hasSleepDurations(sleep) ? asleepHours(sleep) : null;
+    if (hours !== null) sleepHours.push(hours);
 
     days.push({
       date: dateStr,
       recovery_score: recoveryScore,
       recovery_zone: recoveryScore !== null ? recoveryZone(recoveryScore) : null,
-      sleep_hours: sleep?.score
-        ? milliToHours(sleep.score.stage_summary.total_in_bed_time_milli)
-        : null,
+      sleep_hours: hours !== null ? Math.round(hours * 10) / 10 : null,
       sleep_performance_pct: sleep?.score?.sleep_performance_percentage ?? null,
       day_strain: cycle?.score?.strain ?? null,
     });
@@ -230,7 +228,6 @@ export async function getCalendar(
 
   // Compute averages from non-null values
   const recoveryScores = days.map((d) => d.recovery_score).filter((v): v is number => v !== null);
-  const sleepHours = days.map((d) => d.sleep_hours).filter((v): v is number => v !== null);
   const strains = days.map((d) => d.day_strain).filter((v): v is number => v !== null);
 
   return {

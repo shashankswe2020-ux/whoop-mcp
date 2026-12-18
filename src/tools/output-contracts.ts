@@ -56,7 +56,15 @@ const weekly = z.object({
     trend: direction,
   }),
   sleep: z.object({
-    average_duration_hours: number,
+    average_duration_hours: number.describe(
+      "Mean hours asleep (light + deep + REM), excluding naps."
+    ),
+    average_time_in_bed_hours: number.describe("Mean hours in bed including awake time."),
+    sleeps_counted: z
+      .number()
+      .int()
+      .nonnegative()
+      .describe("Main sleep records used for both duration averages. Zero means no duration data."),
     average_performance_pct: number,
     average_efficiency_pct: number,
   }),
@@ -80,8 +88,8 @@ const comparison = z.object({
   period_b: period,
   recovery: comparisonMetric,
   sleep: z.object({
-    period_a_avg_hours: number,
-    period_b_avg_hours: number,
+    period_a_avg_hours: number.describe("Mean hours asleep in period A."),
+    period_b_avg_hours: number.describe("Mean hours asleep in period B."),
     change_pct: number,
     direction: z.enum(["improved", "declined", "unchanged"]),
   }),
@@ -102,7 +110,7 @@ const calendar = z.object({
       date: z.string(),
       recovery_score: nullable,
       recovery_zone: z.enum(["green", "yellow", "red"]).nullable(),
-      sleep_hours: nullable,
+      sleep_hours: nullable.describe("Hours asleep, excluding naps and wake time."),
       sleep_performance_pct: nullable,
       day_strain: nullable,
     })

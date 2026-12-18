@@ -68,6 +68,22 @@ export function localDay(timestamp: string, offset: string): string {
   return localTime(timestamp, offset).toISOString().slice(0, 10);
 }
 
+export function isScoredMainSleep(sleep: Sleep): boolean {
+  return !sleep.nap && sleep.score_state === "SCORED" && sleep.score != null;
+}
+
+/** Keep incomplete stage data out of duration averages without dropping other scores. */
+export function hasSleepDurations(sleep: Sleep): boolean {
+  const stages = sleep.score?.stage_summary;
+  if (!stages) return false;
+  return [
+    stages.total_in_bed_time_milli,
+    stages.total_light_sleep_time_milli,
+    stages.total_slow_wave_sleep_time_milli,
+    stages.total_rem_sleep_time_milli,
+  ].every((value) => Number.isFinite(value) && value >= 0);
+}
+
 export function asleepHours(sleep: Sleep): number {
   const stages = sleep.score!.stage_summary;
   return (

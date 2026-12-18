@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `get_weekly_summary` reports `sleep.average_time_in_bed_hours` and
+  `sleep.sleeps_counted`, the number of records used for both duration averages.
+
+### Fixed
+- `get_weekly_summary`, `get_calendar`, `get_trend` and `compare_periods` now
+  calculate sleep duration from light, deep and REM sleep. Older results
+  included awake time and may be higher for the same records. Calendar
+  averages now use unrounded durations.
+
 ## [1.1.0] - 2026-10-25
 
 ### Added

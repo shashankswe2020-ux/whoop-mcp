@@ -52,7 +52,7 @@ function makeSleep(startDate: string, endDate: string, totalHoursMs: number): Sl
     score: {
       stage_summary: {
         total_in_bed_time_milli: totalHoursMs,
-        total_awake_time_milli: 1800000,
+        total_awake_time_milli: totalHoursMs * 0.1,
         total_no_data_time_milli: 0,
         total_light_sleep_time_milli: totalHoursMs * 0.4,
         total_slow_wave_sleep_time_milli: totalHoursMs * 0.2,
@@ -228,10 +228,47 @@ describe("getCalendar", () => {
 
     const result = await getCalendar(client, {});
 
-    // Sleep ending on 2026-03-15 has total_in_bed_time_milli = 27000000 → 7.5h
-    expect(result.days[0].sleep_hours).toBeCloseTo(7.5, 1);
-    // Sleep ending on 2026-03-14 has 25200000 → 7h
-    expect(result.days[1].sleep_hours).toBeCloseTo(7.0, 1);
+    // 90% of 7.5h and 7h in bed is spent asleep.
+    expect(result.days[0].sleep_hours).toBeCloseTo(6.8, 1);
+    expect(result.days[1].sleep_hours).toBeCloseTo(6.3, 1);
+  });
+
+  it("uses the scored sleep even when a pending one comes first on the same day", async () => {
+    const pending = makeSleep("2026-03-14", "2026-03-15", 28800000);
+    pending.score_state = "PENDING_SCORE";
+    pending.score = null;
+    const client = createMockClient({
+      "/v2/recovery": { records: [] },
+      "/v2/activity/sleep": { records: [pending, sleeps[0]] },
+      "/v2/cycle": { records: [] },
+    });
+    const result = await getCalendar(client, {});
+    expect(result.days[0].sleep_hours).toBe(6.8);
+  });
+
+  it("keeps scored performance when sleep stages are incomplete", async () => {
+    const sleep = makeSleep("2026-03-14", "2026-03-15", 28800000);
+    Reflect.deleteProperty(sleep.score!.stage_summary, "total_rem_sleep_time_milli");
+    const client = createMockClient({
+      "/v2/recovery": { records: [] },
+      "/v2/activity/sleep": { records: [sleep] },
+      "/v2/cycle": { records: [] },
+    });
+    const result = await getCalendar(client, {});
+    expect(result.days[0].sleep_hours).toBeNull();
+    expect(result.days[0].sleep_performance_pct).toBe(85);
+    expect(result.averages.sleep_hours).toBeNull();
+  });
+
+  it("rounds the average after combining the full sleep durations", async () => {
+    const client = createMockClient({
+      "/v2/recovery": { records: [] },
+      "/v2/activity/sleep": { records: sleeps.slice(0, 2) },
+      "/v2/cycle": { records: [] },
+    });
+    const result = await getCalendar(client, {});
+    // (6.75 + 6.3) / 2 = 6.525
+    expect(result.averages.sleep_hours).toBe(6.5);
   });
 
   it("maps strain from cycle data", async () => {
@@ -358,7 +395,7 @@ describe("getCalendar", () => {
 
     // Should be assigned to Mar 15 (wake-up day)
     const mar15 = result.days.find((d) => d.date === "2026-03-15");
-    expect(mar15?.sleep_hours).toBeCloseTo(8.0, 1);
+    expect(mar15?.sleep_hours).toBeCloseTo(7.2, 1);
     // Mar 14 should have no sleep
     const mar14 = result.days.find((d) => d.date === "2026-03-14");
     expect(mar14?.sleep_hours).toBeNull();
@@ -382,7 +419,7 @@ describe("getCalendar", () => {
 
     // Night sleep should be used (not nap)
     const mar15 = result.days.find((d) => d.date === "2026-03-15");
-    expect(mar15?.sleep_hours).toBeCloseTo(7.5, 1);
+    expect(mar15?.sleep_hours).toBeCloseTo(6.8, 1);
   });
 
   it("uses fetchAllPages for large date ranges", async () => {
