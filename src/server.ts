@@ -361,7 +361,7 @@ export function createWhoopServer(client: WhoopClient, options?: CreateServerOpt
     "get_recovery_collection",
     {
       description:
-        'Get recovery scores for a date range. Accepts ISO 8601 or relative dates ("today", "last 7 days", "this week"). Returns HRV, resting heart rate, SpO2, and skin temp for each day.',
+        'Get recovery scores for a date range. Accepts ISO 8601 or relative dates ("today", "last 7 days", "this week"). Each page is sorted by created_at, newest first. Follow next_token for more records.',
       inputSchema: collectionInputSchema,
       annotations: { readOnlyHint: true },
     },

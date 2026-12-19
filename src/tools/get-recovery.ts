@@ -23,5 +23,10 @@ export async function getRecoveryCollection(
   params: CollectionParams
 ): Promise<RecoveryCollection> {
   const query = buildCollectionQuery(params);
-  return client.get<RecoveryCollection>(`${ENDPOINT_RECOVERY}${query}`);
+  const page = await client.get<RecoveryCollection>(`${ENDPOINT_RECOVERY}${query}`);
+  // WHOOP can mix signed cycle IDs within a page. Keep the upstream cursor intact.
+  return {
+    ...page,
+    records: [...page.records].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
+  };
 }

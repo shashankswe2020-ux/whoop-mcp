@@ -40,8 +40,9 @@ maximum heart rate in beats per minute.
 
 ### `get_recovery_collection`
 
-Get recovery records for a date range. Scored records include HRV and resting
-heart rate; SpO2 and skin temperature can be unavailable.
+Each recovery page lists records by `created_at`, newest first. WHOOP determines
+page boundaries. Cycle IDs can be negative. Scored records include HRV and
+resting heart rate. SpO2 and skin temperature can be unavailable.
 
 **Parameters:**
 
