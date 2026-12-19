@@ -147,6 +147,13 @@ Get a UTC-grouped weekly report: average recovery, HRV, RHR, sleep duration and
 quality, workout count and strain, plus recovery trend direction. An incomplete
 week summarizes only available records; it is not a prediction.
 
+`sleep.average_duration_hours` averages light, deep and REM sleep combined.
+`sleep.average_time_in_bed_hours` includes time awake. Both use the same scored
+main sleep records and exclude naps. `sleep.sleeps_counted` counts records used
+for both duration averages. Multiple records may share a wake-up date. A count
+of zero means duration data is missing. Performance and efficiency can still
+be available when sleep stages are incomplete.
+
 **Parameters:**
 
 | Parameter | Type | Required | Description |
@@ -158,6 +165,7 @@ week summarizes only available records; it is not a prediction.
 ### `compare_periods`
 
 Compare observed recovery, sleep and strain between two explicit periods.
+The sleep averages measure hours asleep per scored main sleep.
 Differences describe the available data, not causation or clinical improvement.
 
 **Parameters:**
@@ -174,6 +182,7 @@ Differences describe the available data, not causation or clinical improvement.
 ### `get_trend`
 
 Analyze one metric's direction, variability and anomalies using linear regression.
+`sleep_duration` measures hours asleep, excluding naps and wake time.
 Interpret labels alongside sample counts and missing days, not as a diagnosis.
 
 **Parameters:**
@@ -248,7 +257,8 @@ a separate `output_capped` flag. Both tools include a statistical/medical discla
 ### `get_calendar`
 
 Get a UTC day-by-day grid of recovery, sleep and strain, with period averages.
-Missing days remain distinct from measured zero values.
+`sleep_hours` measures time asleep on the wake-up date. The average uses
+unrounded durations. Missing days remain distinct from measured zero values.
 
 **Parameters:**
 

@@ -47,6 +47,8 @@ function makeRecovery(score: number): Recovery {
 }
 
 function makeSleep(startIso: string, endIso: string): Sleep {
+  const inBed = Date.parse(endIso) - Date.parse(startIso);
+  const hour = 3_600_000;
   return {
     id: "sleep-1",
     cycle_id: 1,
@@ -60,12 +62,12 @@ function makeSleep(startIso: string, endIso: string): Sleep {
     score_state: "SCORED",
     score: {
       stage_summary: {
-        total_in_bed_time_milli: 28800000,
-        total_awake_time_milli: 3600000,
+        total_in_bed_time_milli: inBed,
+        total_awake_time_milli: hour,
         total_no_data_time_milli: 0,
-        total_light_sleep_time_milli: 10800000,
-        total_slow_wave_sleep_time_milli: 7200000,
-        total_rem_sleep_time_milli: 7200000,
+        total_light_sleep_time_milli: inBed - 5 * hour,
+        total_slow_wave_sleep_time_milli: 2 * hour,
+        total_rem_sleep_time_milli: 2 * hour,
         sleep_cycle_count: 4,
         disturbance_count: 2,
       },
@@ -223,8 +225,8 @@ describe("comparePeriods", () => {
   });
 
   it("normalizes per-day when periods have different lengths", async () => {
-    // Period A: 7 days, 2 sleeps of 8h each → avg 8h/night
-    // Period B: 14 days, 4 sleeps of 7h each → avg 7h/night
+    // Period A: 7 days, 2 nights with 8h in bed and 7h of sleep
+    // Period B: 14 days, 4 nights with 7h in bed and 6h of sleep
     const sleepA = [
       makeSleep("2026-05-01T22:00:00Z", "2026-05-02T06:00:00Z"), // 8h
       makeSleep("2026-05-02T22:00:00Z", "2026-05-03T06:00:00Z"), // 8h
@@ -251,9 +253,8 @@ describe("comparePeriods", () => {
       period_b_end: "2026-05-21T23:59:59.999Z",
     });
 
-    // Avg sleep: period_a=8h, period_b=7h → -12.5% declined
-    expect(result.sleep.period_a_avg_hours).toBeCloseTo(8, 1);
-    expect(result.sleep.period_b_avg_hours).toBeCloseTo(7, 1);
+    expect(result.sleep.period_a_avg_hours).toBeCloseTo(7, 1);
+    expect(result.sleep.period_b_avg_hours).toBeCloseTo(6, 1);
     expect(result.sleep.direction).toBe("declined");
   });
 

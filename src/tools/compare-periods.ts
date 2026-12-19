@@ -9,6 +9,7 @@
  * Uses ±5% threshold for "unchanged" determination.
  */
 
+import { asleepHours, hasSleepDurations, isScoredMainSleep } from "./analytics-utils.js";
 import type { WhoopClient } from "../api/client.js";
 import { fetchAllPages } from "../api/pagination.js";
 import { ENDPOINT_RECOVERY, ENDPOINT_SLEEP, ENDPOINT_CYCLE } from "../api/endpoints.js";
@@ -107,13 +108,6 @@ async function fetchRecords<T>(client: WhoopClient, endpoint: string, query: str
   return result.records;
 }
 
-/** Compute sleep duration in hours from start/end */
-function sleepDurationHours(sleep: Sleep): number {
-  const startMs = new Date(sleep.start).getTime();
-  const endMs = new Date(sleep.end).getTime();
-  return (endMs - startMs) / (1000 * 60 * 60);
-}
-
 /** Compute percentage change between two values */
 function percentChange(oldVal: number, newVal: number): number {
   if (oldVal === 0) {
@@ -188,11 +182,11 @@ export async function comparePeriods(
   const recoveryChange = percentChange(recoveryAvgA, recoveryAvgB);
 
   // --- Sleep comparison (exclude naps, avg duration) ---
-  const scoredSleepA = sleepA.filter((s) => s.score_state === "SCORED" && s.score && !s.nap);
-  const scoredSleepB = sleepB.filter((s) => s.score_state === "SCORED" && s.score && !s.nap);
+  const scoredSleepA = sleepA.filter(isScoredMainSleep).filter(hasSleepDurations);
+  const scoredSleepB = sleepB.filter(isScoredMainSleep).filter(hasSleepDurations);
 
-  const sleepAvgA = scoredSleepA.length > 0 ? mean(scoredSleepA.map(sleepDurationHours)) : 0;
-  const sleepAvgB = scoredSleepB.length > 0 ? mean(scoredSleepB.map(sleepDurationHours)) : 0;
+  const sleepAvgA = scoredSleepA.length > 0 ? mean(scoredSleepA.map(asleepHours)) : 0;
+  const sleepAvgB = scoredSleepB.length > 0 ? mean(scoredSleepB.map(asleepHours)) : 0;
 
   const sleepChange = percentChange(sleepAvgA, sleepAvgB);
 

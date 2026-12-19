@@ -221,7 +221,7 @@ describe("getWeeklySummary", () => {
   });
 
   it("computes correct sleep averages", async () => {
-    // 8 hours sleep, 85% performance, 88% efficiency
+    // First night has 7 hours asleep in 8 hours in bed.
     const sleeps = [
       makeSleep({ start: "2026-05-25T22:00:00.000Z", end: "2026-05-26T06:00:00.000Z" }),
       makeSleep({
@@ -230,8 +230,8 @@ describe("getWeeklySummary", () => {
         score: {
           stage_summary: {
             total_in_bed_time_milli: 27000000,
-            total_awake_time_milli: 3000000,
-            total_no_data_time_milli: 0,
+            total_awake_time_milli: 2000000,
+            total_no_data_time_milli: 1000000,
             total_light_sleep_time_milli: 10000000,
             total_slow_wave_sleep_time_milli: 7000000,
             total_rem_sleep_time_milli: 7000000,
@@ -260,8 +260,10 @@ describe("getWeeklySummary", () => {
 
     const result = await getWeeklySummary(client, {});
 
-    // Sleep 1: 8h = 28800000ms, Sleep 2: 7.5h = 27000000ms → avg 7.75h
-    expect(result.sleep.average_duration_hours).toBeCloseTo(7.75, 1);
+    // Neither wake time nor missing measurements count as sleep.
+    expect(result.sleep.average_duration_hours).toBeCloseTo((7 + 6 + 40 / 60) / 2, 6);
+    expect(result.sleep.average_time_in_bed_hours).toBe(7.75);
+    expect(result.sleep.sleeps_counted).toBe(2);
     expect(result.sleep.average_performance_pct).toBeCloseTo(80, 1);
     expect(result.sleep.average_efficiency_pct).toBeCloseTo(84, 1);
   });
@@ -494,6 +496,8 @@ describe("getWeeklySummary", () => {
     expect(result.recovery.max_score).toBe(0);
     expect(result.recovery.trend).toBe("stable");
     expect(result.sleep.average_duration_hours).toBe(0);
+    expect(result.sleep.average_time_in_bed_hours).toBe(0);
+    expect(result.sleep.sleeps_counted).toBe(0);
     expect(result.workouts.count).toBe(0);
     expect(result.strain.average_daily_strain).toBe(0);
   });
@@ -526,9 +530,18 @@ describe("getWeeklySummary", () => {
     expect(firstCall).toContain("start=2026-05-12T00%3A00%3A00.000Z");
   });
 
-  it("excludes naps from sleep duration calculation", async () => {
+  it("excludes naps, pending scores and missing stages from duration averages", async () => {
+    const incomplete = makeSleep({ id: "incomplete" });
+    Reflect.deleteProperty(incomplete.score!, "stage_summary");
+    incomplete.score!.sleep_performance_percentage = 75;
+    incomplete.score!.sleep_efficiency_percentage = 80;
     const sleeps = [
       makeSleep({ nap: false, start: "2026-05-25T22:00:00.000Z", end: "2026-05-26T06:00:00.000Z" }),
+      makeSleep({
+        id: "pending",
+        score_state: "PENDING_SCORE",
+      }),
+      incomplete,
       makeSleep({
         id: "nap-1",
         nap: true,
@@ -545,7 +558,10 @@ describe("getWeeklySummary", () => {
 
     const result = await getWeeklySummary(client, {});
 
-    // Only 1 non-nap sleep: 8 hours
-    expect(result.sleep.average_duration_hours).toBeCloseTo(8, 1);
+    expect(result.sleep.average_duration_hours).toBe(7);
+    expect(result.sleep.average_time_in_bed_hours).toBe(8);
+    expect(result.sleep.sleeps_counted).toBe(1);
+    expect(result.sleep.average_performance_pct).toBe(80);
+    expect(result.sleep.average_efficiency_pct).toBe(84);
   });
 });

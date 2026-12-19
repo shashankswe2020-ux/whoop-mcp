@@ -52,6 +52,8 @@ function makeRecovery(opts: {
 }
 
 function makeSleep(startIso: string, endIso: string, performance?: number): Sleep {
+  const inBed = Date.parse(endIso) - Date.parse(startIso);
+  const hour = 3_600_000;
   return {
     id: `sleep-${startIso}`,
     cycle_id: 1,
@@ -65,12 +67,12 @@ function makeSleep(startIso: string, endIso: string, performance?: number): Slee
     score_state: "SCORED",
     score: {
       stage_summary: {
-        total_in_bed_time_milli: 28800000,
-        total_awake_time_milli: 3600000,
+        total_in_bed_time_milli: inBed,
+        total_awake_time_milli: hour,
         total_no_data_time_milli: 0,
-        total_light_sleep_time_milli: 10800000,
-        total_slow_wave_sleep_time_milli: 7200000,
-        total_rem_sleep_time_milli: 7200000,
+        total_light_sleep_time_milli: inBed - 5 * hour,
+        total_slow_wave_sleep_time_milli: 2 * hour,
+        total_rem_sleep_time_milli: 2 * hour,
         sleep_cycle_count: 4,
         disturbance_count: 2,
       },
@@ -167,7 +169,7 @@ describe("getTrend", () => {
     expect(result.values).toEqual([52, 54]);
   });
 
-  it("maps 'sleep_duration' metric to sleep endpoint and computes hours from start/end", async () => {
+  it("maps 'sleep_duration' metric to sleep endpoint and counts only time asleep", async () => {
     const sleeps = [
       makeSleep("2026-05-25T22:00:00Z", "2026-05-26T06:00:00Z"), // 8h
       makeSleep("2026-05-26T23:00:00Z", "2026-05-27T06:30:00Z"), // 7.5h
@@ -176,8 +178,8 @@ describe("getTrend", () => {
 
     const result = await getTrend(client, { metric: "sleep_duration" });
 
-    expect(result.values[0]).toBeCloseTo(8, 1);
-    expect(result.values[1]).toBeCloseTo(7.5, 1);
+    expect(result.values[0]).toBeCloseTo(7, 1);
+    expect(result.values[1]).toBeCloseTo(6.5, 1);
     expect(getMock.mock.calls[0]?.[0]).toContain("/v2/activity/sleep");
   });
 
