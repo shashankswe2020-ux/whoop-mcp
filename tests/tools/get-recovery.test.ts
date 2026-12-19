@@ -126,6 +126,19 @@ describe("getRecoveryCollection", () => {
     expect(result).toEqual(RECOVERY_FIXTURE);
   });
 
+  it("sorts by creation instant across signed IDs, preserving ties, pages and original input", async () => {
+    const record = RECOVERY_FIXTURE.records[0]!;
+    const older = { ...record, cycle_id: 20, created_at: "2026-04-10T09:00:00+02:00" };
+    const newer = { ...record, cycle_id: -3 };
+    const tie = { ...record, cycle_id: -4, created_at: "2026-04-10T09:00:00+01:00" };
+    const page = { records: [older, newer, tie], next_token: "more" };
+    const client = createMockClient(page);
+    const result = await getRecoveryCollection(client, { nextToken: "previous" });
+    expect(result).toEqual({ records: [newer, tie, older], next_token: "more" });
+    expect(page.records).toEqual([older, newer, tie]);
+    expect(client.get).toHaveBeenCalledTimes(1);
+  });
+
   it("calls the endpoint exactly once", async () => {
     const client = createMockClient(RECOVERY_FIXTURE);
 

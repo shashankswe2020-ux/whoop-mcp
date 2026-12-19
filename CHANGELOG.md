@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Sort each `get_recovery_collection` page by creation time, newest first,
+  including when the page mixes positive and negative cycle IDs.
+
 ## [1.1.0] - 2026-10-25
 
 ### Added
