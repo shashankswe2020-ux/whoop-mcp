@@ -315,6 +315,87 @@ describe("main() entry point", () => {
       await main();
       await expect(getDeferredClient().get("/test")).rejects.toThrow("OAuth flow failed");
     });
+
+    it("retries authentication on a subsequent request after a failed sign-in", async () => {
+      setupHappyPath();
+      const get = vi.fn().mockResolvedValue({ ok: true });
+      mockCreateWhoopClient.mockReturnValue({ get });
+      mockAuthenticate
+        .mockRejectedValueOnce(new Error("Network error: Unable to reach the WHOOP API."))
+        .mockResolvedValueOnce("recovered-access-token");
+
+      const { main } = await importMain();
+      await main();
+      const deferredClient = getDeferredClient();
+
+      await expect(deferredClient.get("/first")).rejects.toThrow(
+        "Network error: Unable to reach the WHOOP API."
+      );
+      await expect(deferredClient.get("/second")).resolves.toEqual({ ok: true });
+      await expect(deferredClient.get("/third")).resolves.toEqual({ ok: true });
+
+      expect(mockAuthenticate).toHaveBeenCalledTimes(2);
+      expect(mockCreateWhoopClient).toHaveBeenCalledOnce();
+      expect(mockCreateWhoopClient).toHaveBeenCalledWith(
+        expect.objectContaining({
+          accessToken: "recovered-access-token",
+        })
+      );
+      expect(get).toHaveBeenCalledTimes(2);
+    });
+
+    it("retries authentication after concurrent requests share a failing sign-in", async () => {
+      setupHappyPath();
+      let rejectAuthentication: ((error: Error) => void) | undefined;
+      mockAuthenticate
+        .mockImplementationOnce(
+          () =>
+            new Promise<string>((_resolve, reject) => {
+              rejectAuthentication = reject;
+            })
+        )
+        .mockResolvedValueOnce("recovered-access-token");
+      const get = vi.fn().mockResolvedValue({ ok: true });
+      mockCreateWhoopClient.mockReturnValue({ get });
+
+      const { main } = await importMain();
+      await main();
+      const deferredClient = getDeferredClient();
+
+      const firstRequest = deferredClient.get("/first");
+      const secondRequest = deferredClient.get("/second");
+      expect(mockAuthenticate).toHaveBeenCalledOnce();
+
+      rejectAuthentication?.(new Error("Transient refresh failure"));
+      const [firstResult, secondResult] = await Promise.allSettled([firstRequest, secondRequest]);
+      expect(firstResult.status).toBe("rejected");
+      expect(secondResult.status).toBe("rejected");
+
+      await expect(deferredClient.get("/third")).resolves.toEqual({ ok: true });
+      expect(mockAuthenticate).toHaveBeenCalledTimes(2);
+      expect(mockCreateWhoopClient).toHaveBeenCalledOnce();
+      expect(get).toHaveBeenCalledOnce();
+    });
+
+    it("does not cache a failed client creation", async () => {
+      setupHappyPath();
+      const get = vi.fn().mockResolvedValue({ ok: true });
+      mockAuthenticate.mockResolvedValueOnce("token-1").mockResolvedValueOnce("token-2");
+      mockCreateWhoopClient
+        .mockImplementationOnce(() => {
+          throw new Error("Client init failed");
+        })
+        .mockReturnValueOnce({ get });
+
+      const { main } = await importMain();
+      await main();
+      const deferredClient = getDeferredClient();
+
+      await expect(deferredClient.get("/first")).rejects.toThrow("Client init failed");
+      await expect(deferredClient.get("/second")).resolves.toEqual({ ok: true });
+      expect(mockAuthenticate).toHaveBeenCalledTimes(2);
+      expect(mockCreateWhoopClient).toHaveBeenCalledTimes(2);
+    });
   });
 
   // -------------------------------------------------------------------------
