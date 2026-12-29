@@ -143,13 +143,21 @@ export async function main(telemetry?: Telemetry): Promise<void> {
 
   let authenticatedClientPromise: Promise<WhoopClient> | undefined;
   const getAuthenticatedClient = (): Promise<WhoopClient> => {
-    authenticatedClientPromise ??= (async () => {
-      console.error("Authenticating with WHOOP...");
-      const accessToken = await authenticate(oauthConfig);
-      console.error("Authentication successful.");
-      logger.info("whoop authentication complete");
-      return createWhoopClient({ accessToken, onTokenRefresh, logger, cache });
-    })();
+    if (!authenticatedClientPromise) {
+      const pending = (async () => {
+        console.error("Authenticating with WHOOP...");
+        const accessToken = await authenticate(oauthConfig);
+        console.error("Authentication successful.");
+        logger.info("whoop authentication complete");
+        return createWhoopClient({ accessToken, onTokenRefresh, logger, cache });
+      })().catch((error: unknown) => {
+        if (authenticatedClientPromise === pending) {
+          authenticatedClientPromise = undefined;
+        }
+        throw error;
+      });
+      authenticatedClientPromise = pending;
+    }
     return authenticatedClientPromise;
   };
 
